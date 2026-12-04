@@ -52,7 +52,7 @@
     "tsdown": "0.22.13",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
-    "vitest": "5.1.1",
+    "vitest": "5.1.2",
     "yjs": "13.6.33",
     "msw-phoenix.channel-binding": "0.3.1"
   }
