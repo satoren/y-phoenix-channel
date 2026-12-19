@@ -40,7 +40,7 @@
   },
   "dependencies": {
     "y-protocols": "1.0.7",
-    "lib0": "0.2.120"
+    "lib0": "0.2.121"
   },
   "peerDependencies": {
     "phoenix": "^1",
