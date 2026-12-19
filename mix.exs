@@ -33,7 +33,7 @@ defmodule YPhoenix.MixProject do
   defp deps do
     [
       {:phoenix, "== 1.8.19"},
-      {:phoenix_ecto, "4.7.0"},
+      {:phoenix_ecto, "== 4.7.1"},
       {:ecto_sql, "== 3.14.0"},
       {:postgrex, "== 0.23.1"},
       {:ecto_psql_extras, "0.8.8"},
