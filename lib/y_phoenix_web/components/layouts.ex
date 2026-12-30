@@ -11,4 +11,21 @@ defmodule YPhoenixWeb.Layouts do
   use YPhoenixWeb, :html
 
   embed_templates "layouts/*"
+
+  @doc """
+  Returns the JSON configuration of the browser's Sentry SDK, read by
+  `assets/js/sentry.ts`, or `nil` when no frontend DSN is configured.
+  """
+  def sentry_config do
+    config = Application.get_env(:y_phoenix, :sentry_frontend, [])
+
+    if config[:dsn] do
+      Jason.encode!(%{
+        dsn: config[:dsn],
+        environment: Application.get_env(:sentry, :environment_name),
+        release: Application.get_env(:sentry, :release),
+        tracesSampleRate: config[:traces_sample_rate]
+      })
+    end
+  end
 end

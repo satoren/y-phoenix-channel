@@ -1,3 +1,4 @@
+import { reactRootOptions } from "../sentry";
 import { TaskItem } from "@tiptap/extension-list";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
@@ -252,5 +253,5 @@ if (!domNode) {
   throw new Error("root element not found");
 }
 
-const root = createRoot(domNode);
+const root = createRoot(domNode, reactRootOptions);
 root.render(<App />);

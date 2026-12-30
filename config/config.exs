@@ -51,6 +51,25 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Configures Sentry
+#
+# Nothing is sent unless a DSN is set, see `config/runtime.exs`.
+config :sentry,
+  environment_name: config_env(),
+  # Gigalixir sets SOURCE_VERSION to the current commit SHA
+  release: System.get_env("SOURCE_VERSION"),
+  in_app_otp_apps: [:y_phoenix],
+  enable_source_code_context: true,
+  root_source_code_paths: [File.cwd!()],
+  logs: [level: :info, metadata: [:request_id]]
+
+# Sends OpenTelemetry spans to Sentry
+config :opentelemetry,
+  span_processor: {Sentry.OpenTelemetry.SpanProcessor, []},
+  sampler: {Sentry.OpenTelemetry.Sampler, []},
+  # Keep :trace_context before Sentry.OpenTelemetry.Propagator
+  text_map_propagators: [:trace_context, :baggage, Sentry.OpenTelemetry.Propagator]
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

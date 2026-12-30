@@ -1,3 +1,4 @@
+import { reactRootOptions } from "../sentry";
 import * as React from "react";
 
 import { Excalidraw } from "@excalidraw/excalidraw";
@@ -71,5 +72,5 @@ if (!domNode) {
   throw new Error("root element not found");
 }
 
-const root = createRoot(domNode);
+const root = createRoot(domNode, reactRootOptions);
 root.render(<App />);

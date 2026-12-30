@@ -13,9 +13,11 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@sentry/browser": "11.30.0",
     "topbar": "3.0.1"
   },
   "devDependencies": {
+    "@sentry/bundler-plugins": "11.30.0",
     "@types/phoenix": "1.6.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

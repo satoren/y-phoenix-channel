@@ -8,6 +8,7 @@ defmodule YPhoenixWeb.Router do
     plug :put_root_layout, html: {YPhoenixWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug Sentry.Plug.LiveViewContext
   end
 
   pipeline :api do
