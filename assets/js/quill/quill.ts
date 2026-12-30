@@ -1,3 +1,4 @@
+import "../sentry";
 import Quill from "quill";
 import QuillCursors from "quill-cursors";
 

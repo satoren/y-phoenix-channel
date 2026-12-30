@@ -43,7 +43,7 @@ defmodule YPhoenix.MixProject do
       {:phoenix_live_view, "== 1.2.18", override: true},
       {:floki, "== 0.38.5", only: :test},
       {:phoenix_live_dashboard, "== 0.9.1"},
-      {:tailwind, "== 0.5.2", runtime: Mix.env() == :dev},
+      {:tailwind, "== 0.5.3", runtime: Mix.env() == :dev},
       {:heroicons,
        github: "tailwindlabs/heroicons",
        tag: "v2.2.0",
@@ -61,7 +61,16 @@ defmodule YPhoenix.MixProject do
       {:bandit, "== 1.14.1"},
       {:rustler, "== 0.38.0"},
       {:y_ex, "== 0.13.0"},
-      {:syn, "== 3.4.2"}
+      {:syn, "== 3.4.2"},
+      {:sentry, "== 14.3.0"},
+      {:opentelemetry, "== 1.7.0"},
+      {:opentelemetry_api, "== 1.5.1"},
+      {:opentelemetry_exporter, "== 1.11.0"},
+      {:opentelemetry_semantic_conventions, "== 1.27.0"},
+      {:opentelemetry_bandit, "== 0.3.0"},
+      {:opentelemetry_phoenix, "== 2.0.1"},
+      {:opentelemetry_ecto, "== 1.2.0"},
+      {:opentelemetry_logger_metadata, "== 0.2.0"}
     ]
   end
 
@@ -77,6 +86,8 @@ defmodule YPhoenix.MixProject do
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
+      # Bundle the source code into the release so Sentry can show it in stack traces
+      release: ["sentry.package_source_code", "release"],
       "assets.setup": [
         "tailwind.install --if-missing",
         "cmd --cd assets npm install",

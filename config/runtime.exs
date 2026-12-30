@@ -20,6 +20,30 @@ if System.get_env("PHX_SERVER") do
   config :y_phoenix, YPhoenixWeb.Endpoint, server: true
 end
 
+# ## Sentry
+#
+# SENTRY_DSN is the DSN of the server project and SENTRY_FRONTEND_DSN the one of
+# the browser project. Without them, the server and the browser send nothing.
+if config_env() != :test do
+  default_traces_sample_rate = if config_env() == :prod, do: "0.1", else: "1.0"
+
+  {traces_sample_rate, ""} =
+    Float.parse(System.get_env("SENTRY_TRACES_SAMPLE_RATE") || default_traces_sample_rate)
+
+  config :sentry,
+    dsn: System.get_env("SENTRY_DSN"),
+    environment_name: System.get_env("SENTRY_ENVIRONMENT") || config_env(),
+    traces_sample_rate: traces_sample_rate
+
+  if release = System.get_env("SENTRY_RELEASE") do
+    config :sentry, release: release
+  end
+
+  config :y_phoenix, :sentry_frontend,
+    dsn: System.get_env("SENTRY_FRONTEND_DSN"),
+    traces_sample_rate: traces_sample_rate
+end
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

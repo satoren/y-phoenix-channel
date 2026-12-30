@@ -1,3 +1,4 @@
+import { sentryEsbuildPlugin } from "@sentry/bundler-plugins/esbuild";
 import esbuild from "esbuild";
 import { sassPlugin } from "esbuild-sass-plugin";
 
@@ -40,6 +41,19 @@ if (deploy) {
   opts = {
     ...opts,
     minify: true,
+    // Uploads the source maps to Sentry, then deletes them so that they are not
+    // served publicly. Skipped without an auth token.
+    plugins: process.env.SENTRY_AUTH_TOKEN
+      ? [
+          ...plugins,
+          sentryEsbuildPlugin({
+            org: "satoren",
+            project: "y-phoenix-frontend",
+            authToken: process.env.SENTRY_AUTH_TOKEN,
+            telemetry: false,
+          }),
+        ]
+      : plugins,
   };
 }
 
