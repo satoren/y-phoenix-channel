@@ -1,19 +1,19 @@
 defmodule YPhoenixWeb.DocServerTest do
   use YPhoenixWeb.ChannelCase, async: true
 
-  alias Yex.Awareness
-  alias Yex.Doc
-  alias Yex.DocServer.State
+  alias Yex.LocalAwareness
+  alias Yex.LocalDoc
+  alias Yex.LocalDocServer.State
 
   test "awareness updates are throttled with leading and trailing broadcasts" do
     topic = "y_doc_room:throttle_test"
     :ok = YPhoenixWeb.Endpoint.subscribe(topic)
 
-    doc = Doc.new()
-    {:ok, awareness} = Awareness.new(doc)
-    :ok = Awareness.set_local_state(awareness, %{"name" => "alice"})
+    doc = LocalDoc.new()
+    client_id = LocalDoc.client_id(doc)
 
-    client_id = Awareness.client_id(awareness)
+    awareness =
+      client_id |> LocalAwareness.new() |> LocalAwareness.set_local_state(%{"name" => "alice"})
 
     state =
       %State{doc: doc, awareness: awareness, module: YPhoenixWeb.DocServer}
@@ -33,7 +33,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [client_id], updated: []},
         nil,
         state
@@ -43,7 +42,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [], updated: [client_id]},
         nil,
         state
@@ -65,11 +63,11 @@ defmodule YPhoenixWeb.DocServerTest do
     topic = "y_doc_room:throttle_origin_same"
     :ok = YPhoenixWeb.Endpoint.subscribe(topic)
 
-    doc = Doc.new()
-    {:ok, awareness} = Awareness.new(doc)
-    :ok = Awareness.set_local_state(awareness, %{"name" => "alice"})
+    doc = LocalDoc.new()
+    client_id = LocalDoc.client_id(doc)
 
-    client_id = Awareness.client_id(awareness)
+    awareness =
+      client_id |> LocalAwareness.new() |> LocalAwareness.set_local_state(%{"name" => "alice"})
 
     state =
       %State{doc: doc, awareness: awareness, module: YPhoenixWeb.DocServer}
@@ -89,7 +87,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [client_id], updated: []},
         nil,
         state
@@ -99,7 +96,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [], updated: [client_id]},
         self(),
         state
@@ -114,11 +110,11 @@ defmodule YPhoenixWeb.DocServerTest do
     topic = "y_doc_room:throttle_origin_mixed"
     :ok = YPhoenixWeb.Endpoint.subscribe(topic)
 
-    doc = Doc.new()
-    {:ok, awareness} = Awareness.new(doc)
-    :ok = Awareness.set_local_state(awareness, %{"name" => "alice"})
+    doc = LocalDoc.new()
+    client_id = LocalDoc.client_id(doc)
 
-    client_id = Awareness.client_id(awareness)
+    awareness =
+      client_id |> LocalAwareness.new() |> LocalAwareness.set_local_state(%{"name" => "alice"})
 
     state =
       %State{doc: doc, awareness: awareness, module: YPhoenixWeb.DocServer}
@@ -138,7 +134,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [client_id], updated: []},
         nil,
         state
@@ -148,7 +143,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [], updated: [client_id]},
         self(),
         state
@@ -156,7 +150,6 @@ defmodule YPhoenixWeb.DocServerTest do
 
     {:noreply, state} =
       YPhoenixWeb.DocServer.handle_awareness_update(
-        awareness,
         %{removed: [], added: [], updated: [client_id]},
         nil,
         state

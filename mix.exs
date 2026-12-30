@@ -60,7 +60,7 @@ defmodule YPhoenix.MixProject do
       {:dns_cluster, "== 0.3.1"},
       {:bandit, "== 1.14.1"},
       {:rustler, "== 0.38.0"},
-      {:y_ex, "== 0.13.0"},
+      {:y_ex, "== 0.16.0"},
       {:syn, "== 3.4.2"}
     ]
   end

@@ -1,8 +1,9 @@
 defmodule YPhoenixWeb.DocServer do
-  use Yex.DocServer
+  use Yex.LocalDocServer
   require Logger
-  alias Yex.Awareness
-  alias Yex.Sync
+  import Yex.LocalDocServer.State, only: [assign: 2, assign: 3]
+  alias Yex.LocalDocServer
+  alias Yex.LocalSync
   alias YPhoenixWeb.Presence
 
   @persistence YPhoenix.EctoPersistence
@@ -15,14 +16,14 @@ defmodule YPhoenixWeb.DocServer do
     doc_name = Keyword.fetch!(option, :doc_name)
     Logger.info("DocServer for #{doc_name} initialized.")
 
-    persistance_state = @persistence.bind(%{}, doc_name, doc)
+    {doc, persistance_state} = @persistence.bind(%{}, doc_name, doc)
 
     Presence.subscribe(topic)
 
     user_count = Presence.list_users(topic) |> length()
 
     {:ok,
-     state
+     %{state | doc: doc}
      |> assign(%{
        topic: topic,
        doc_name: doc_name,
@@ -39,40 +40,25 @@ defmodule YPhoenixWeb.DocServer do
   end
 
   @impl true
-  def handle_update_v1(doc, update, origin, state) do
+  def handle_update_v1(update, origin, state) do
     persistance_state =
       @persistence.update_v1(
         state.assigns.persistance_state,
         update,
         state.assigns.doc_name,
-        doc
+        state.doc
       )
 
     state = assign(state, :persistance_state, persistance_state)
 
-    with {:ok, s} <- Sync.get_update(update),
-         {:ok, message} <- Sync.message_encode({:sync, s}) do
-      if origin do
-        YPhoenixWeb.Endpoint.broadcast_from(
-          origin,
-          state.assigns.topic,
-          "yjs",
-          {:binary, message}
-        )
-      else
-        YPhoenixWeb.Endpoint.broadcast(state.assigns.topic, "yjs", {:binary, message})
-      end
-    else
-      error ->
-        error
-    end
+    message = LocalSync.encode!({:sync, {:sync_update, update}})
+    broadcast_message(origin, state.assigns.topic, message)
 
     {:noreply, state}
   end
 
   @impl true
   def handle_awareness_update(
-        awareness,
         %{removed: removed, added: added, updated: updated},
         origin,
         state
@@ -96,33 +82,27 @@ defmodule YPhoenixWeb.DocServer do
          awareness_pending_origin: pending_origin
        })}
     else
-      with {:ok, update} <- Awareness.encode_update(awareness, MapSet.to_list(updated_clients)),
-           {:ok, message} <- Sync.message_encode({:awareness, update}) do
-        broadcast_awareness_update(origin, state.assigns.topic, message)
+      message = LocalDocServer.awareness_message(state, MapSet.to_list(updated_clients))
+      broadcast_message(origin, state.assigns.topic, message)
 
-        ref =
-          Process.send_after(
-            self(),
-            :flush_awareness,
-            state.assigns.awareness_throttle_ms
-          )
+      ref =
+        Process.send_after(
+          self(),
+          :flush_awareness,
+          state.assigns.awareness_throttle_ms
+        )
 
-        {:noreply,
-         assign(state, %{
-           awareness_window_open: true,
-           awareness_pending_clients: MapSet.new(),
-           awareness_pending_origin: :unset,
-           awareness_flush_timer_ref: ref
-         })}
-      else
-        error ->
-          Logger.log(:warning, error)
-          {:noreply, state}
-      end
+      {:noreply,
+       assign(state, %{
+         awareness_window_open: true,
+         awareness_pending_clients: MapSet.new(),
+         awareness_pending_origin: :unset,
+         awareness_flush_timer_ref: ref
+       })}
     end
   end
 
-  defp broadcast_awareness_update(origin, topic, message) do
+  defp broadcast_message(origin, topic, message) do
     if origin do
       YPhoenixWeb.Endpoint.broadcast_from(origin, topic, "yjs", {:binary, message})
     else
@@ -163,21 +143,21 @@ defmodule YPhoenixWeb.DocServer do
     assign(state, %{origin_clients_map: origin_clients_map})
   end
 
+  @impl true
   def handle_info({:DOWN, _ref, :process, pid, _reason}, state) do
     origin_clients_map = state.assigns[:origin_clients_map] || %{}
 
     case Map.get(origin_clients_map, pid) do
       %{client_ids: ids} ->
-        Awareness.remove_states(state.awareness, ids)
         origin_clients_map = Map.delete(origin_clients_map, pid)
-        {:noreply, assign(state, %{origin_clients_map: origin_clients_map})}
+        state = assign(state, %{origin_clients_map: origin_clients_map})
+        {:noreply, LocalDocServer.remove_awareness_states(state, ids)}
 
       _ ->
         {:noreply, state}
     end
   end
 
-  @impl true
   def handle_info({Presence, {:join, _presence}}, state) do
     state = assign(state, :user_count, state.assigns.user_count + 1)
     # Cancel shutdown timer if a user joins
@@ -231,15 +211,9 @@ defmodule YPhoenixWeb.DocServer do
         {:noreply, state}
 
       _ ->
-        with {:ok, update} <- Awareness.encode_update(state.awareness, pending_clients),
-             {:ok, message} <- Sync.message_encode({:awareness, update}) do
-          broadcast_awareness_update(trailing_origin, topic, message)
-          {:noreply, state}
-        else
-          error ->
-            Logger.log(:warning, error)
-            {:noreply, state}
-        end
+        message = LocalDocServer.awareness_message(state, pending_clients)
+        broadcast_message(trailing_origin, topic, message)
+        {:noreply, state}
     end
   end
 
