@@ -18,7 +18,7 @@ The limits in `config/config.exs` are meant for the free plan of Gigalixir: 2 MB
 
 ## Deploy
 
-On Gigalixir, the migrations run before the app starts. `rel/overlays/Procfile` is used when the app is deployed as an Elixir release and `Procfile` when it is deployed with Mix.
+In production, the app runs the pending migrations when it starts, before it accepts requests.
 
 ## Sentry
 

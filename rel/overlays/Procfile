@@ -1,1 +1,0 @@
-web: /app/bin/y_phoenix eval "YPhoenix.Release.migrate" && /app/bin/y_phoenix $GIGALIXIR_COMMAND

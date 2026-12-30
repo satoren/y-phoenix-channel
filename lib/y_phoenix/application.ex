@@ -21,6 +21,10 @@ defmodule YPhoenix.Application do
     children = [
       YPhoenixWeb.Telemetry,
       YPhoenix.Repo,
+      # Before the endpoint, so that no request comes in before the tables are there
+      {Ecto.Migrator,
+       repos: Application.fetch_env!(:y_phoenix, :ecto_repos),
+       skip: not Application.get_env(:y_phoenix, :migrate_on_start, false)},
       {DNSCluster, query: Application.get_env(:y_phoenix, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: YPhoenix.PubSub},
       YPhoenixWeb.Presence,
