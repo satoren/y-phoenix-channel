@@ -5,6 +5,8 @@ defmodule YPhoenix.YEcto do
 
     quote do
       import Ecto.Query
+      require Logger
+      alias Yex.LocalDoc
 
       @repo unquote(repo)
       @schema unquote(schema)
@@ -12,19 +14,16 @@ defmodule YPhoenix.YEcto do
       @flush_size 400
 
       def get_y_doc(doc_name) do
-        ydoc = Yex.Doc.new()
-
         updates = get_updates(doc_name)
 
-        Yex.Doc.transaction(ydoc, fn ->
-          Enum.each(updates, fn update ->
-            Yex.apply_update(ydoc, update.value)
+        ydoc =
+          LocalDoc.transaction(LocalDoc.new(), fn ydoc ->
+            Enum.reduce(updates, ydoc, &apply_stored_update/2)
           end)
-        end)
 
         if length(updates) > @flush_size do
-          {:ok, u} = Yex.encode_state_as_update(ydoc)
-          {:ok, sv} = Yex.encode_state_vector(ydoc)
+          {:ok, u} = LocalDoc.encode_state_as_update(ydoc)
+          sv = LocalDoc.encode_state_vector(ydoc)
           clock = List.last(updates, nil).inserted_at
           flush_document(doc_name, u, sv, clock)
         end
@@ -47,7 +46,7 @@ defmodule YPhoenix.YEcto do
 
       def get_diff(doc_name, sv) do
         doc = get_y_doc(doc_name)
-        Yex.encode_state_as_update(doc, sv)
+        LocalDoc.encode_state_as_update(doc, sv)
       end
 
       def clear_document(doc_name) do
@@ -56,6 +55,21 @@ defmodule YPhoenix.YEcto do
             where: y.docName == ^doc_name
 
         @repo.delete_all(query)
+      end
+
+      # An update that cannot be read is skipped, so that the rest can still be loaded.
+      defp apply_stored_update(update, ydoc) do
+        case LocalDoc.apply_update(ydoc, update.value) do
+          {:ok, ydoc} ->
+            ydoc
+
+          {:error, reason} ->
+            Logger.warning(
+              "Skipped stored update #{update.id} of #{update.docName}: #{inspect(reason)}"
+            )
+
+            ydoc
+        end
       end
 
       defp put_state_vector(doc_name, state_vector) do
