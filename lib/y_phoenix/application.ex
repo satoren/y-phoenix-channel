@@ -32,6 +32,11 @@ defmodule YPhoenix.Application do
       YPhoenixWeb.Endpoint
     ]
 
+    children =
+      if Application.get_env(:y_phoenix, :migrate_on_start, false),
+        do: children ++ [YPhoenix.MigrateOnStart],
+        else: children
+
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: YPhoenix.Supervisor]
