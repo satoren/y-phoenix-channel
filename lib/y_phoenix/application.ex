@@ -7,6 +7,14 @@ defmodule YPhoenix.Application do
 
   @impl true
   def start(_type, _args) do
+    # Trace requests and database queries, and link logs to those traces
+    OpentelemetryLoggerMetadata.setup()
+    # Must run before OpentelemetryPhoenix
+    Sentry.OpenTelemetry.LiveViewPropagator.setup()
+    OpentelemetryBandit.setup()
+    OpentelemetryPhoenix.setup(adapter: :bandit)
+    OpentelemetryEcto.setup([:y_phoenix, :repo], db_statement: :enabled)
+
     # Initialize Syn scopes for distributed DocServer registry
     :syn.add_node_to_scopes([:doc_servers])
 

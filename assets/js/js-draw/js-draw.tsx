@@ -1,3 +1,4 @@
+import "../sentry";
 import Editor from "js-draw/Editor";
 import "js-draw/Editor.css";
 import "@melloware/coloris/dist/coloris.css";

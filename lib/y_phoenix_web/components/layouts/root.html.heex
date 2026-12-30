@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
+    <meta :if={config = sentry_config()} name="sentry-config" content={config} />
     <.live_title suffix=" · Phoenix Framework">
       {assigns[:page_title] || "YPhoenix"}
     </.live_title>
