@@ -9,6 +9,13 @@ import {
   type Excalidraw,
 } from "@excalidraw/excalidraw";
 import { FileId } from "@excalidraw/excalidraw/element/types";
+import {
+  dataUrlToBlob,
+  isUploadUrl,
+  loadAsDataUrl,
+  showUploadError,
+  uploadImage,
+} from "../upload";
 
 type ExcalidrawProps = Parameters<typeof Excalidraw>[0];
 type ExcalidrawImperativeAPI = Parameters<
@@ -21,13 +28,18 @@ type SocketId = Collaborators extends Map<infer K, unknown> ? K : never;
 type Collaborator = Collaborators extends Map<unknown, infer V> ? V : never;
 type BinaryFileData = Parameters<ExcalidrawImperativeAPI["addFiles"]>[0][0];
 
+/** An uploaded image, or one with its data from before images were uploaded */
+type StoredAsset =
+  | (Omit<BinaryFileData, "dataURL"> & { url: string })
+  | BinaryFileData;
+
 export type ExcalidrawBindingElementsStore = Y.Array<{
   key: string;
   val: ExcalidrawElement;
 }>;
 export type ExcalidrawBindingAssetsStore = Y.Array<{
   key: string;
-  val: BinaryFileData;
+  val: StoredAsset;
 }>;
 
 const isValidElement = (element: ExcalidrawElement) => {
@@ -44,7 +56,9 @@ type Option = {
  */
 export class ExcalidrawBinding {
   #yElements: YKeyValue<ExcalidrawElement>;
-  #yAssets: YKeyValue<BinaryFileData>;
+  #yAssets: YKeyValue<StoredAsset>;
+  // Files that are being uploaded, or that could not be
+  #uploads: Set<string> = new Set();
   #api: ExcalidrawImperativeAPI;
   awareness?: awarenessProtocol.Awareness;
   cursorDisplayTimeout?: number; // milliseconds
@@ -143,15 +157,13 @@ export class ExcalidrawBinding {
             gcAssetFiles();
           }
           if (files) {
-            const newFiles = Object.entries(files).filter(([id, file]) => {
-              return this.#yAssets.get(id) == null;
-            });
-
-            this.#yAssets.doc?.transact(() => {
-              for (const [id, file] of newFiles) {
-                this.#yAssets.set(id, { ...file });
+            for (const element of elements) {
+              if (element.type !== "image" || element.isDeleted) continue;
+              const file = element.fileId && files[element.fileId];
+              if (file && this.#yAssets.get(file.id) == null) {
+                this.#uploadFile(file);
               }
-            }, this);
+            }
           }
         }, 50),
       ),
@@ -189,13 +201,13 @@ export class ExcalidrawBinding {
     const _remoteFilesChangeHandler = (
       changes: Map<
         string,
-        | { action: "delete"; oldValue: BinaryFileData }
+        | { action: "delete"; oldValue: StoredAsset }
         | {
             action: "update";
-            oldValue: BinaryFileData;
-            newValue: BinaryFileData;
+            oldValue: StoredAsset;
+            newValue: StoredAsset;
           }
-        | { action: "add"; newValue: BinaryFileData }
+        | { action: "add"; newValue: StoredAsset }
       >,
       txn: Y.Transaction,
     ) => {
@@ -209,7 +221,7 @@ export class ExcalidrawBinding {
         }
         return [];
       });
-      this.#api.addFiles(addedFiles);
+      this.#addAssets(addedFiles);
     };
     this.#yAssets.on("change", _remoteFilesChangeHandler); // only observe and not observe deep as assets are only added/deleted not updated
     this.subscriptions.push(() => {
@@ -308,7 +320,46 @@ export class ExcalidrawBinding {
     // init assets
     const initialAssets = this.#yAssets.yarray.map(({ val }) => val);
 
-    this.#api.addFiles(initialAssets);
+    this.#addAssets(initialAssets);
+  }
+
+  async #uploadFile(file: BinaryFileData) {
+    if (this.#uploads.has(file.id)) {
+      return;
+    }
+    this.#uploads.add(file.id);
+    try {
+      const { dataURL, ...rest } = file;
+      const uploaded = await uploadImage(await dataUrlToBlob(dataURL));
+      this.#yAssets.doc?.transact(() => {
+        this.#yAssets.set(file.id, {
+          ...rest,
+          mimeType: uploaded.mimeType as BinaryFileData["mimeType"],
+          url: uploaded.url,
+        });
+      }, this);
+      this.#uploads.delete(file.id);
+    } catch (error) {
+      // Stays in #uploads, as each change would try it again otherwise
+      showUploadError(error);
+    }
+  }
+
+  #addAssets(assets: StoredAsset[]) {
+    for (const asset of assets) {
+      if ("dataURL" in asset) {
+        this.#api.addFiles([asset]);
+      } else if (isUploadUrl(asset.url)) {
+        const { url, ...rest } = asset;
+        loadAsDataUrl(url)
+          .then((dataURL) =>
+            this.#api.addFiles([
+              { ...rest, dataURL: dataURL as BinaryFileData["dataURL"] },
+            ]),
+          )
+          .catch((error) => console.error(error));
+      }
+    }
   }
 
   public updateLocalState = throttle((state: { [x: string]: unknown }) => {
