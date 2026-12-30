@@ -10,6 +10,16 @@ Collaborative editing demo app using [y_ex](https://github.com/satoren/y_ex) and
 * [tiptap](https://y-phoenix.gigalixirapp.com/tiptap)
 * [prosemirror](https://y-phoenix.gigalixirapp.com/prosemirror)
 
+## Images
+
+Images that are added in quill, blocknote, excalidraw or js-draw are uploaded to `POST /uploads`, and the document only holds their URL. They are stored in the database, as the disk of a Gigalixir container does not outlive a deploy.
+
+The limits in `config/config.exs` are meant for the free plan of Gigalixir: 2 MB per image, and 1,000 images or 100 MB in total. The browser compresses larger images. When there is no room left, images that no document has used for a day are deleted.
+
+## Deploy
+
+In production, the app runs the pending migrations when it starts, before it accepts requests.
+
 ## Sentry
 
 Errors, traces and logs are sent to [Sentry](https://sentry.io) when a DSN is set. All variables are optional.

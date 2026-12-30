@@ -28,6 +28,11 @@ defmodule YPhoenixWeb.Router do
     get "/prosemirror", PageController, :prosemirror
   end
 
+  scope "/uploads", YPhoenixWeb do
+    post "/", UploadController, :create
+    get "/:id", UploadController, :show
+  end
+
   # Other scopes may use custom stacks.
   # scope "/api", YPhoenixWeb do
   #   pipe_through :api

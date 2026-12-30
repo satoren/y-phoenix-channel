@@ -14,6 +14,7 @@ import { PhoenixChannelProvider } from "y-phoenix-channel";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { Socket } from "phoenix";
 import { generateUsername } from "friendly-username-generator";
+import { uploadImage } from "../upload";
 
 const socket = new Socket("/socket");
 socket.connect();
@@ -50,6 +51,7 @@ export default function App() {
         color: myColor,
       },
     },
+    uploadFile: async (file: File) => (await uploadImage(file)).url,
     // ...
   }));
 

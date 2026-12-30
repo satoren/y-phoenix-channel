@@ -22,6 +22,14 @@ config :y_phoenix, YPhoenixWeb.Endpoint,
   pubsub_server: YPhoenix.PubSub,
   live_view: [signing_salt: "b418s+18"]
 
+# Limits of the uploaded images, see `YPhoenix.Uploads`
+#
+# The free database of Gigalixir has 10,000 rows, of which each image takes one.
+config :y_phoenix, YPhoenix.Uploads,
+  max_bytes: 2 * 1024 * 1024,
+  max_total_bytes: 100 * 1024 * 1024,
+  max_count: 1_000
+
 # Configures the mailer
 #
 # By default it uses the "Local" adapter which stores the emails
