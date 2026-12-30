@@ -7,9 +7,6 @@ import Config
 # before starting your production server.
 config :y_phoenix, YPhoenixWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
-# Gigalixir does not run the migrations on a deploy
-config :y_phoenix, :migrate_on_start, true
-
 # Configures Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: YPhoenix.Finch
 

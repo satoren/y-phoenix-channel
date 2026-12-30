@@ -16,7 +16,9 @@ Images that are added in quill, blocknote, excalidraw or js-draw are uploaded to
 
 The limits in `config/config.exs` are meant for the free plan of Gigalixir: 2 MB per image, and 1,000 images or 100 MB in total. The browser compresses larger images. When there is no room left, images that no document has used for a day are deleted.
 
-The migrations run when the app starts in production.
+## Deploy
+
+On Gigalixir, the migrations run before the app starts. `rel/overlays/Procfile` is used when the app is deployed as an Elixir release and `Procfile` when it is deployed with Mix.
 
 ## Sentry
 
