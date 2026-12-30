@@ -25,7 +25,7 @@ let opts = {
   ],
   bundle: true,
   logLevel: "info",
-  target: "es2017",
+  target: "es2020",
   outdir: "../priv/static/assets",
   external: ["fonts/*", "images/*"],
   conditions: ["production", "style"],
