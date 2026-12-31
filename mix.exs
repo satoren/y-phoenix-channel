@@ -34,7 +34,7 @@ defmodule YPhoenix.MixProject do
     [
       {:phoenix, "== 1.8.19"},
       {:phoenix_ecto, "== 4.7.1"},
-      {:ecto_sql, "== 3.14.0"},
+      {:ecto_sql, "== 3.15.0"},
       {:postgrex, "== 0.23.1"},
       {:ecto_psql_extras, "0.8.8"},
       {:phoenix_html, "== 4.4.0"},
