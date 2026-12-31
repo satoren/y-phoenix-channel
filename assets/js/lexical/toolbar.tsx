@@ -1,0 +1,468 @@
+import { $createCodeNode, $isCodeNode } from "@lexical/code-core";
+import { $createHorizontalRuleNode } from "@lexical/extension";
+import {
+  $createLinkNode,
+  $isLinkNode,
+  $toggleLink,
+  type LinkNode,
+} from "@lexical/link";
+import {
+  $isListNode,
+  INSERT_CHECK_LIST_COMMAND,
+  INSERT_ORDERED_LIST_COMMAND,
+  INSERT_UNORDERED_LIST_COMMAND,
+  ListNode,
+  REMOVE_LIST_COMMAND,
+} from "@lexical/list";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import {
+  $createHeadingNode,
+  $createQuoteNode,
+  $isHeadingNode,
+  $isQuoteNode,
+  type HeadingTagType,
+} from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
+import {
+  $findMatchingParent,
+  $getNearestNodeOfType,
+  $insertNodeToNearestRoot,
+  IS_APPLE,
+  mergeRegister,
+} from "@lexical/utils";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  $isRootOrShadowRoot,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
+  COMMAND_PRIORITY_LOW,
+  type ElementFormatType,
+  FORMAT_ELEMENT_COMMAND,
+  FORMAT_TEXT_COMMAND,
+  KEY_DOWN_COMMAND,
+  REDO_COMMAND,
+  type RangeSelection,
+  type TextFormatType,
+  UNDO_COMMAND,
+} from "lexical";
+import React, { useEffect, useState } from "react";
+import { Icon, type IconName } from "./icons";
+
+const BLOCK_LABELS = {
+  paragraph: "Text",
+  h1: "Heading 1",
+  h2: "Heading 2",
+  h3: "Heading 3",
+  bullet: "Bulleted list",
+  number: "Numbered list",
+  check: "Checklist",
+  quote: "Quote",
+  code: "Code block",
+};
+type BlockType = keyof typeof BLOCK_LABELS;
+
+const LIST_COMMANDS = {
+  bullet: INSERT_UNORDERED_LIST_COMMAND,
+  number: INSERT_ORDERED_LIST_COMMAND,
+  check: INSERT_CHECK_LIST_COMMAND,
+};
+type ListType = keyof typeof LIST_COMMANDS;
+
+const MOD = IS_APPLE ? "⌘" : "Ctrl+";
+
+const TEXT_FORMATS: { format: TextFormatType & IconName; label: string }[] = [
+  { format: "bold", label: `Bold (${MOD}B)` },
+  { format: "italic", label: `Italic (${MOD}I)` },
+  { format: "underline", label: `Underline (${MOD}U)` },
+  { format: "strikethrough", label: "Strikethrough" },
+  { format: "code", label: "Inline code" },
+  { format: "highlight", label: "Highlight" },
+];
+
+const ALIGNMENTS = ["left", "center", "right"] as const;
+
+type ToolbarState = {
+  block: BlockType;
+  formats: TextFormatType[];
+  align: ElementFormatType;
+  link: string | null;
+};
+
+const INITIAL_STATE: ToolbarState = {
+  block: "paragraph",
+  formats: [],
+  align: "left",
+  link: null,
+};
+
+function $getSelectedLink(selection: RangeSelection): LinkNode | null {
+  return $findMatchingParent(selection.focus.getNode(), $isLinkNode);
+}
+
+function $readToolbarState(): ToolbarState | null {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) {
+    return null;
+  }
+
+  const anchor = selection.anchor.getNode();
+  const top = $findMatchingParent(anchor, (node) => {
+    const parent = node.getParent();
+    return parent !== null && $isRootOrShadowRoot(parent);
+  });
+
+  let block: BlockType = "paragraph";
+  if ($isListNode(top)) {
+    // Lists can be nested, and the innermost one is what the user sees
+    block = ($getNearestNodeOfType(anchor, ListNode) ?? top).getListType();
+  } else if ($isHeadingNode(top)) {
+    const tag = top.getTag();
+    block = tag in BLOCK_LABELS ? (tag as BlockType) : "h3";
+  } else if ($isQuoteNode(top)) {
+    block = "quote";
+  } else if ($isCodeNode(top)) {
+    block = "code";
+  }
+
+  // FORMAT_ELEMENT_COMMAND aligns the nearest block, e.g. the item of a list
+  const aligned = $findMatchingParent(
+    anchor,
+    (node) => $isElementNode(node) && !node.isInline(),
+  );
+
+  return {
+    block,
+    formats: TEXT_FORMATS.map(({ format }) => format).filter((format) =>
+      selection.hasFormat(format),
+    ),
+    align: ($isElementNode(aligned) && aligned.getFormatType()) || "left",
+    link: $getSelectedLink(selection)?.getURL() ?? null,
+  };
+}
+
+/** The end of the document, if the user has not clicked into it yet */
+function $getSelectionOrEnd() {
+  return $getSelection() ?? $getRoot().selectEnd();
+}
+
+function $setBlock(type: Exclude<BlockType, ListType>) {
+  const selection = $getSelectionOrEnd();
+  if (!$isRangeSelection(selection)) {
+    return;
+  }
+  if (type === "code" && !selection.isCollapsed()) {
+    // One code block for the whole selection, not one for each line
+    const text = selection.getTextContent();
+    const code = $createCodeNode();
+    selection.insertNodes([code]);
+    code.select().insertRawText(text);
+    return;
+  }
+  $setBlocksType(selection, () => {
+    switch (type) {
+      case "paragraph":
+        return $createParagraphNode();
+      case "quote":
+        return $createQuoteNode();
+      case "code":
+        return $createCodeNode();
+      default:
+        return $createHeadingNode(type as HeadingTagType);
+    }
+  });
+}
+
+function normalizeUrl(input: string): string | null {
+  const url = input.trim();
+  if (!url) {
+    return null;
+  }
+  if (/^(https?:\/\/|mailto:|tel:|sms:)/i.test(url)) {
+    return url;
+  }
+  return /^[^\s@/]+@[^\s@/]+$/.test(url) ? `mailto:${url}` : `https://${url}`;
+}
+
+/** The URL comes from the document, so another user may have set it */
+function isSafeUrl(url: string) {
+  return /^(https?:\/\/|mailto:|tel:|sms:)/i.test(url);
+}
+
+function ToolbarButton({
+  icon,
+  label,
+  active,
+  disabled,
+  onClick,
+}: {
+  icon: IconName;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="toolbar-button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      // Keeps the focus, and so the selection, in the editor
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+function LinkForm({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const [editor] = useLexicalComposerContext();
+  const [value, setValue] = useState(url ?? "");
+
+  const close = () => {
+    onClose();
+    editor.focus();
+  };
+
+  const apply = (href: string | null) => {
+    editor.update(() => {
+      const selection = $getSelectionOrEnd();
+      if (!$isRangeSelection(selection)) {
+        return;
+      }
+      const link = $getSelectedLink(selection);
+      if (link && selection.isCollapsed()) {
+        // Without a selection, the whole link is meant
+        link.select(0, link.getChildrenSize());
+        $toggleLink(href);
+      } else if (href && selection.isCollapsed()) {
+        selection.insertNodes([
+          $createLinkNode(href).append($createTextNode(value.trim())),
+        ]);
+      } else {
+        $toggleLink(href);
+      }
+    });
+    close();
+  };
+
+  return (
+    <form
+      className="link-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const href = normalizeUrl(value);
+        if (href || url) {
+          apply(href);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          close();
+        }
+      }}
+    >
+      <input
+        autoFocus
+        type="text"
+        inputMode="url"
+        aria-label="Link URL"
+        placeholder="Paste or type a link"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <button type="submit" className="primary">
+        Apply
+      </button>
+      {url && isSafeUrl(url) && (
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          Open
+        </a>
+      )}
+      {url && (
+        <button type="button" onClick={() => apply(null)}>
+          Remove
+        </button>
+      )}
+    </form>
+  );
+}
+
+export function Toolbar() {
+  const [editor] = useLexicalComposerContext();
+  const [state, setState] = useState(INITIAL_STATE);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+
+  useEffect(
+    () =>
+      mergeRegister(
+        editor.registerUpdateListener(({ editorState }) => {
+          const next = editorState.read($readToolbarState);
+          if (next) {
+            setState(next);
+          }
+        }),
+        editor.registerCommand(
+          CAN_UNDO_COMMAND,
+          (value) => {
+            setCanUndo(value);
+            return false;
+          },
+          COMMAND_PRIORITY_LOW,
+        ),
+        editor.registerCommand(
+          CAN_REDO_COMMAND,
+          (value) => {
+            setCanRedo(value);
+            return false;
+          },
+          COMMAND_PRIORITY_LOW,
+        ),
+        editor.registerCommand(
+          KEY_DOWN_COMMAND,
+          (event) => {
+            const mod = IS_APPLE ? event.metaKey : event.ctrlKey;
+            if (
+              !mod ||
+              event.shiftKey ||
+              event.altKey ||
+              event.key.toLowerCase() !== "k"
+            ) {
+              return false;
+            }
+            event.preventDefault();
+            setLinkOpen(true);
+            return true;
+          },
+          COMMAND_PRIORITY_LOW,
+        ),
+      ),
+    [editor],
+  );
+
+  const setBlock = (type: BlockType) => {
+    if (type in LIST_COMMANDS) {
+      editor.dispatchCommand(LIST_COMMANDS[type as ListType], undefined);
+    } else {
+      editor.update(() => $setBlock(type as Exclude<BlockType, ListType>));
+    }
+    editor.focus();
+  };
+
+  const toggleList = (type: ListType) => {
+    if (state.block === type) {
+      editor.dispatchCommand(REMOVE_LIST_COMMAND, undefined);
+    } else {
+      setBlock(type);
+    }
+  };
+
+  return (
+    <div className="toolbar">
+      <div className="toolbar-buttons" role="toolbar" aria-label="Formatting">
+        <div className="toolbar-group">
+          <ToolbarButton
+            icon="undo"
+            label={`Undo (${MOD}Z)`}
+            disabled={!canUndo}
+            onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}
+          />
+          <ToolbarButton
+            icon="redo"
+            label={`Redo (${IS_APPLE ? "⇧⌘Z" : "Ctrl+Y"})`}
+            disabled={!canRedo}
+            onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}
+          />
+        </div>
+
+        <div className="toolbar-group">
+          <select
+            className="block-select"
+            aria-label="Block type"
+            value={state.block}
+            onChange={(event) => setBlock(event.target.value as BlockType)}
+          >
+            {Object.entries(BLOCK_LABELS).map(([type, label]) => (
+              <option key={type} value={type}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="toolbar-group">
+          {TEXT_FORMATS.map(({ format, label }) => (
+            <ToolbarButton
+              key={format}
+              icon={format}
+              label={label}
+              active={state.formats.includes(format)}
+              onClick={() =>
+                editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)
+              }
+            />
+          ))}
+          <ToolbarButton
+            icon="link"
+            label={`Link (${MOD}K)`}
+            active={state.link !== null}
+            onClick={() => setLinkOpen((open) => !open)}
+          />
+        </div>
+
+        <div className="toolbar-group">
+          {(Object.keys(LIST_COMMANDS) as ListType[]).map((type) => (
+            <ToolbarButton
+              key={type}
+              icon={type}
+              label={BLOCK_LABELS[type]}
+              active={state.block === type}
+              onClick={() => toggleList(type)}
+            />
+          ))}
+        </div>
+
+        <div className="toolbar-group">
+          {ALIGNMENTS.map((align) => (
+            <ToolbarButton
+              key={align}
+              icon={align}
+              label={`Align ${align}`}
+              active={state.align === align}
+              onClick={() =>
+                editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, align)
+              }
+            />
+          ))}
+        </div>
+
+        <div className="toolbar-group">
+          <ToolbarButton
+            icon="rule"
+            label="Horizontal line"
+            onClick={() =>
+              editor.update(() => {
+                $getSelectionOrEnd();
+                $insertNodeToNearestRoot($createHorizontalRuleNode());
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {linkOpen && (
+        <LinkForm url={state.link} onClose={() => setLinkOpen(false)} />
+      )}
+    </div>
+  );
+}
