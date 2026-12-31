@@ -69,6 +69,7 @@ config :sentry,
   in_app_otp_apps: [:y_phoenix],
   enable_source_code_context: true,
   root_source_code_paths: [File.cwd!()],
+  before_send: {YPhoenix.SentryEventFilter, :before_send},
   logs: [level: :info, metadata: [:request_id]]
 
 # Sends OpenTelemetry spans to Sentry
