@@ -42,9 +42,16 @@ export type ExcalidrawBindingAssetsStore = Y.Array<{
   val: StoredAsset;
 }>;
 
-const isValidElement = (element: ExcalidrawElement) => {
-  return element.id != null;
+const isValidElement = (element?: ExcalidrawElement) => {
+  return element?.id != null;
 };
+
+// Deleted elements are stored this long, so that the other clients learn of the
+// deletion. A client that was offline for longer may bring the element back.
+const DELETED_ELEMENT_TTL = 24 * 60 * 60 * 1000; // milliseconds
+
+const isExpired = (element: ExcalidrawElement) =>
+  element.isDeleted && Date.now() - element.updated > DELETED_ELEMENT_TTL;
 
 type Option = {
   cursorDisplayTimeout?: number;
@@ -96,7 +103,7 @@ export class ExcalidrawBinding {
       // Initialize elements and assets from Y.js state
       const initialValue = this.#yElements.yarray
         .map(({ val }) => ({ ...val }))
-        .filter(isValidElement);
+        .filter((element) => isValidElement(element) && !isExpired(element));
 
       this.lastVersion = hashElementsVersion(initialValue);
       this.#api.updateScene({ elements: initialValue, captureUpdate: "NEVER" });
@@ -105,7 +112,7 @@ export class ExcalidrawBinding {
     // Listen for local changes in Excalidraw and sync to Y.js
     this.subscriptions.push(
       this.#api.onChange(
-        throttle((elements, state, files) => {
+        throttle((sceneElements, state, files) => {
           if (state.isLoading) {
             return;
           }
@@ -115,6 +122,7 @@ export class ExcalidrawBinding {
             return;
           }
 
+          const elements = sceneElements.filter((e) => !isExpired(e));
           const version = hashElementsVersion(elements);
           if (version !== this.lastVersion) {
             const gcAssetFiles = () => {
@@ -191,14 +199,16 @@ export class ExcalidrawBinding {
       // Excalidraw caches the shapes by element object, so the objects of the
       // elements that did not change are kept
       const remoteElements = this.#yElements.yarray
-        .map(({ val }) => {
-          const local = localElementsById.get(val.id);
-          return local?.version === val.version &&
-            local.versionNonce === val.versionNonce
+        .map(({ val }) => val)
+        .filter((element) => isValidElement(element) && !isExpired(element))
+        .map((element) => {
+          const local = localElementsById.get(element.id);
+          return local &&
+            local.version === element.version &&
+            local.versionNonce === element.versionNonce
             ? local
-            : { ...val };
-        })
-        .filter(isValidElement);
+            : { ...element };
+        });
       const elements = reconcileElements(
         localElements,
         // @ts-expect-error TODO:
