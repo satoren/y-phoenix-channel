@@ -3,6 +3,7 @@ import {
   $deleteTableColumnAtSelection,
   $deleteTableRowAtSelection,
   $findTableNode,
+  $getTableCellNodeFromLexicalNode,
   $insertTableColumnAtSelection,
   $insertTableRowAtSelection,
   $isTableSelection,
@@ -34,9 +35,15 @@ function $keepSelection($insert: () => void) {
 
 function $getSelectedTable(): TableNode | null {
   const selection = $getSelection();
-  return $isRangeSelection(selection) || $isTableSelection(selection)
-    ? $findTableNode(selection.anchor.getNode())
-    : null;
+  if (!$isRangeSelection(selection) && !$isTableSelection(selection)) {
+    return null;
+  }
+  // The actions throw unless both ends are in cells of the same table
+  const [anchor, focus] = [selection.anchor, selection.focus].map((point) => {
+    const cell = $getTableCellNodeFromLexicalNode(point.getNode());
+    return cell && $findTableNode(cell);
+  });
+  return anchor?.is(focus) ? anchor : null;
 }
 
 /** Buttons below the table that the selection is in */

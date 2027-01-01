@@ -46,6 +46,8 @@ import {
   FORMAT_ELEMENT_COMMAND,
   FORMAT_TEXT_COMMAND,
   KEY_DOWN_COMMAND,
+  type LexicalCommand,
+  type NodeKey,
   REDO_COMMAND,
   type RangeSelection,
   type TextFormatType,
@@ -93,7 +95,7 @@ type ToolbarState = {
   block: BlockType;
   formats: TextFormatType[];
   align: ElementFormatType;
-  link: string | null;
+  link: { key: NodeKey; url: string } | null;
   inTable: boolean;
 };
 
@@ -140,13 +142,15 @@ function $readToolbarState(): ToolbarState | null {
     (node) => $isElementNode(node) && !node.isInline(),
   );
 
+  const link = $getSelectedLink(selection);
+
   return {
     block,
     formats: TEXT_FORMATS.map(({ format }) => format).filter((format) =>
       selection.hasFormat(format),
     ),
     align: ($isElementNode(aligned) && aligned.getFormatType()) || "left",
-    link: $getSelectedLink(selection)?.getURL() ?? null,
+    link: link && { key: link.getKey(), url: link.getURL() },
     inTable: $findTableNode(anchor) !== null,
   };
 }
@@ -225,14 +229,24 @@ function ToolbarButton({
 }
 
 function LinkForm({
-  url,
+  link,
   onClose,
 }: {
-  url: string | null;
+  link: ToolbarState["link"];
   onClose: () => void;
 }) {
   const [editor] = useLexicalComposerContext();
+  const url = link?.url ?? null;
   const [value, setValue] = useState(url ?? "");
+
+  // What was typed for one link must not be applied to another
+  const key = link?.key;
+  const [initialKey] = useState(key);
+  useEffect(() => {
+    if (key !== initialKey) {
+      onClose();
+    }
+  }, [key, initialKey, onClose]);
 
   const close = () => {
     onClose();
@@ -358,9 +372,17 @@ export function Toolbar() {
     [editor],
   );
 
+  /** For the commands that do nothing without a selection */
+  const dispatch = <T,>(command: LexicalCommand<T>, payload: T) => {
+    editor.update(() => {
+      $getSelectionOrEnd();
+      editor.dispatchCommand(command, payload);
+    });
+  };
+
   const setBlock = (type: BlockType) => {
     if (type in LIST_COMMANDS) {
-      editor.dispatchCommand(LIST_COMMANDS[type as ListType], undefined);
+      dispatch(LIST_COMMANDS[type as ListType], undefined);
     } else {
       editor.update(() => $setBlock(type as Exclude<BlockType, ListType>));
     }
@@ -415,9 +437,7 @@ export function Toolbar() {
               icon={format}
               label={label}
               active={state.formats.includes(format)}
-              onClick={() =>
-                editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)
-              }
+              onClick={() => dispatch(FORMAT_TEXT_COMMAND, format)}
             />
           ))}
           <ToolbarButton
@@ -447,9 +467,7 @@ export function Toolbar() {
               icon={align}
               label={`Align ${align}`}
               active={state.align === align}
-              onClick={() =>
-                editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, align)
-              }
+              onClick={() => dispatch(FORMAT_ELEMENT_COMMAND, align)}
             />
           ))}
         </div>
@@ -481,13 +499,10 @@ export function Toolbar() {
             // Lexical does not support tables inside of tables
             disabled={state.inTable}
             onClick={() =>
-              editor.update(() => {
-                $getSelectionOrEnd();
-                editor.dispatchCommand(INSERT_TABLE_COMMAND, {
-                  rows: "3",
-                  columns: "3",
-                  includeHeaders: { rows: true, columns: false },
-                });
+              dispatch(INSERT_TABLE_COMMAND, {
+                rows: "3",
+                columns: "3",
+                includeHeaders: { rows: true, columns: false },
               })
             }
           />
@@ -505,7 +520,7 @@ export function Toolbar() {
       </div>
 
       {linkOpen && (
-        <LinkForm url={state.link} onClose={() => setLinkOpen(false)} />
+        <LinkForm link={state.link} onClose={() => setLinkOpen(false)} />
       )}
     </div>
   );

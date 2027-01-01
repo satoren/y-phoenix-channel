@@ -2,12 +2,20 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import {
+  $createParagraphNode,
+  $getNodeByKey,
   $insertNodes,
+  $isElementNode,
+  $isRangeSelection,
+  $isRootOrShadowRoot,
+  $isTextNode,
+  type BaseSelection,
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   DecoratorNode,
   type DOMConversionMap,
   type DOMExportOutput,
+  type LexicalNode,
   type NodeKey,
   type SerializedLexicalNode,
   type Spread,
@@ -69,6 +77,9 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   }
 
   exportDOM(): DOMExportOutput {
+    if (!isUploadUrl(this.__src)) {
+      return { element: null };
+    }
     const element = document.createElement("img");
     element.src = this.__src;
     element.alt = this.__alt;
@@ -142,22 +153,80 @@ function Image({
   );
 }
 
+/**
+ * Inserts the images where the selection was when the upload started, even if
+ * the user has moved on since.
+ */
+function $insertImages(images: ImageNode[], start: BaseSelection) {
+  const selection = $getSelectionOrEnd();
+  if (start.is(selection)) {
+    $insertNodes(images);
+    return;
+  }
+
+  const point = $isRangeSelection(start)
+    ? start.isBackward()
+      ? start.anchor
+      : start.focus
+    : null;
+  const node = point && $getNodeByKey(point.key);
+  if (!point || !node?.isAttached()) {
+    // The place is gone. Don't replace what the user has selected instead.
+    if ($isRangeSelection(selection)) {
+      const { key, offset, type } = selection.focus;
+      selection.anchor.set(key, offset, type);
+    }
+    $insertNodes(images);
+    return;
+  }
+
+  // Unlike $insertNodes, these leave the caret of the user where it is
+  if ($isTextNode(node)) {
+    if (point.offset === 0) {
+      for (const image of images) {
+        node.insertBefore(image);
+      }
+      return;
+    }
+    let previous: LexicalNode =
+      point.offset < node.getTextContentSize()
+        ? node.splitText(point.offset)[0]
+        : node;
+    for (const image of images) {
+      previous.insertAfter(image);
+      previous = image;
+    }
+  } else if ($isElementNode(node)) {
+    const added = $isRootOrShadowRoot(node)
+      ? [$createParagraphNode().append(...images)]
+      : images;
+    const next = node.getChildAtIndex(point.offset);
+    for (const child of added) {
+      if (next) {
+        next.insertBefore(child);
+      } else {
+        node.append(child);
+      }
+    }
+  }
+}
+
 /** Uploads the images that are pasted, dropped or chosen in the toolbar */
 export function ImagePlugin() {
   const [editor] = useLexicalComposerContext();
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
-    const insertImages = async (files: File[]) => {
+    const insertImages = async (files: File[], start: BaseSelection) => {
       setPending((count) => count + 1);
       try {
         const uploads = await Promise.all(
           files.map((file) => uploadImage(file)),
         );
         editor.update(() => {
-          $getSelectionOrEnd();
-          $insertNodes(
+          $insertImages(
             uploads.map(({ url }, i) => new ImageNode(url, files[i].name)),
+            start,
           );
         });
       } catch (error) {
@@ -170,7 +239,7 @@ export function ImagePlugin() {
     return editor.registerCommand(
       DRAG_DROP_PASTE,
       (files) => {
-        insertImages(files);
+        insertImages(files, $getSelectionOrEnd().clone());
         return true;
       },
       COMMAND_PRIORITY_LOW,

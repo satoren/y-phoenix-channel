@@ -423,7 +423,7 @@ body {
 }
 
 .editor-table-wrapper {
-  margin: 12px 0;
+  margin: 12px 0 48px; /* Leaves room for .table-actions */
   overflow-x: auto;
 }
 
@@ -463,9 +463,10 @@ body {
   position: absolute;
   z-index: 15;
   display: flex;
-  flex-wrap: wrap;
   gap: 2px;
+  max-width: calc(100% - 36px);
   padding: 4px;
+  overflow-x: auto;
   border: 1px solid $border;
   border-radius: 8px;
   background: #fff;
@@ -481,6 +482,7 @@ body {
     cursor: pointer;
     font: inherit;
     font-size: 13px;
+    white-space: nowrap;
 
     &:hover {
       background: #f4f4f5;
