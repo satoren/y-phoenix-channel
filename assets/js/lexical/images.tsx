@@ -22,7 +22,7 @@ import {
 } from "lexical";
 import React, { type JSX, useEffect, useRef, useState } from "react";
 import { isUploadUrl, showUploadError, uploadImage } from "../upload";
-import { $getSelectionOrEnd } from "./selection";
+import { $getSelectionOrEnd, trackSelection } from "./selection";
 
 type SerializedImageNode = Spread<
   { src: string; alt: string },
@@ -218,6 +218,7 @@ export function ImagePlugin() {
 
   useEffect(() => {
     const insertImages = async (files: File[], start: BaseSelection) => {
+      const stopTracking = trackSelection(editor, start);
       setPending((count) => count + 1);
       try {
         const uploads = await Promise.all(
@@ -232,6 +233,7 @@ export function ImagePlugin() {
       } catch (error) {
         showUploadError(error);
       } finally {
+        stopTracking();
         setPending((count) => count - 1);
       }
     };
