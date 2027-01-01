@@ -412,6 +412,99 @@ body {
   border-top: 2px solid $border;
 }
 
+.editor-image img {
+  max-width: 100%;
+  border-radius: 6px;
+  vertical-align: bottom;
+
+  &.selected {
+    outline: 3px solid $accent;
+  }
+}
+
+.editor-table-wrapper {
+  margin: 12px 0;
+  overflow-x: auto;
+}
+
+.editor-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.editor-cell {
+  min-width: 90px;
+  padding: 6px 10px;
+  border: 1px solid #d4d4d8;
+  outline: none;
+  text-align: start;
+  vertical-align: top;
+
+  .editor-paragraph {
+    margin: 0;
+  }
+}
+
+.editor-cell-header {
+  background: #f4f4f5;
+  font-weight: 600;
+}
+
+.editor-cell-selected {
+  background: #e0e7ff;
+}
+
+/* The selected cells are highlighted instead of the text */
+.editor-table-selection *::selection {
+  background: transparent;
+}
+
+.table-actions {
+  position: absolute;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+
+  button {
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #52525b;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+
+    &:hover {
+      background: #f4f4f5;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $accent;
+    }
+  }
+}
+
+.upload-status span {
+  position: fixed;
+  z-index: 30;
+  bottom: 20px;
+  left: 50%;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: $text;
+  color: #fff;
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
 .editor-bold {
   font-weight: 700;
 }

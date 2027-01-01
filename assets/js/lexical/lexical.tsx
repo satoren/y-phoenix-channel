@@ -4,6 +4,7 @@ import { HorizontalRuleNode } from "@lexical/extension";
 import { LinkNode } from "@lexical/link";
 import { ListItemNode, ListNode } from "@lexical/list";
 import { CheckListPlugin } from "@lexical/react/LexicalCheckListPlugin";
+import { LexicalCollaboration } from "@lexical/react/LexicalCollaborationContext";
 import { CollaborationPlugin } from "@lexical/react/LexicalCollaborationPlugin";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -14,7 +15,9 @@ import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPl
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { SelectionAlwaysOnDisplay } from "@lexical/react/LexicalSelectionAlwaysOnDisplay";
 import { TabIndentationPlugin } from "@lexical/react/LexicalTabIndentationPlugin";
+import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
+import { TableCellNode, TableNode, TableRowNode } from "@lexical/table";
 import type { Provider } from "@lexical/yjs";
 import { generateUsername } from "friendly-username-generator";
 import type { EditorThemeClasses } from "lexical";
@@ -23,8 +26,10 @@ import React, { useCallback, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PhoenixChannelProvider } from "y-phoenix-channel";
 import * as Y from "yjs";
+import { ImageNode, ImagePlugin } from "./images";
 import "./lexical.scss";
 import { Presence } from "./presence";
+import { TableActions } from "./table-actions";
 import { Toolbar } from "./toolbar";
 
 const socket = new Socket("/socket");
@@ -54,6 +59,12 @@ const theme: EditorThemeClasses = {
   code: "editor-code",
   link: "editor-link",
   hr: "editor-hr",
+  table: "editor-table",
+  tableScrollableWrapper: "editor-table-wrapper",
+  tableCell: "editor-cell",
+  tableCellHeader: "editor-cell-header",
+  tableCellSelected: "editor-cell-selected",
+  tableSelection: "editor-table-selection",
   list: {
     ul: "editor-ul",
     ol: "editor-ol",
@@ -102,6 +113,10 @@ function Editor() {
       LinkNode,
       CodeNode,
       HorizontalRuleNode,
+      ImageNode,
+      TableNode,
+      TableRowNode,
+      TableCellNode,
     ],
     onError: (error: Error) => {
       throw error;
@@ -149,9 +164,12 @@ function Editor() {
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
+            <TableActions />
           </div>
         </div>
       </div>
+      <ImagePlugin />
+      <TablePlugin hasHorizontalScroll />
       <ListPlugin />
       <CheckListPlugin />
       <LinkPlugin />
@@ -172,7 +190,11 @@ function Editor() {
 }
 
 export default function App() {
-  return <Editor />;
+  return (
+    <LexicalCollaboration>
+      <Editor />
+    </LexicalCollaboration>
+  );
 }
 
 const domNode = document.getElementById("root");

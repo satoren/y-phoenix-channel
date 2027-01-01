@@ -20,9 +20,11 @@ import {
   $createQuoteNode,
   $isHeadingNode,
   $isQuoteNode,
+  DRAG_DROP_PASTE,
   type HeadingTagType,
 } from "@lexical/rich-text";
 import { $setBlocksType } from "@lexical/selection";
+import { $findTableNode, INSERT_TABLE_COMMAND } from "@lexical/table";
 import {
   $findMatchingParent,
   $getNearestNodeOfType,
@@ -33,7 +35,6 @@ import {
 import {
   $createParagraphNode,
   $createTextNode,
-  $getRoot,
   $getSelection,
   $isElementNode,
   $isRangeSelection,
@@ -50,8 +51,10 @@ import {
   type TextFormatType,
   UNDO_COMMAND,
 } from "lexical";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { IMAGE_TYPES } from "../upload";
 import { Icon, type IconName } from "./icons";
+import { $getSelectionOrEnd } from "./selection";
 
 const BLOCK_LABELS = {
   paragraph: "Text",
@@ -91,6 +94,7 @@ type ToolbarState = {
   formats: TextFormatType[];
   align: ElementFormatType;
   link: string | null;
+  inTable: boolean;
 };
 
 const INITIAL_STATE: ToolbarState = {
@@ -98,6 +102,7 @@ const INITIAL_STATE: ToolbarState = {
   formats: [],
   align: "left",
   link: null,
+  inTable: false,
 };
 
 function $getSelectedLink(selection: RangeSelection): LinkNode | null {
@@ -142,12 +147,8 @@ function $readToolbarState(): ToolbarState | null {
     ),
     align: ($isElementNode(aligned) && aligned.getFormatType()) || "left",
     link: $getSelectedLink(selection)?.getURL() ?? null,
+    inTable: $findTableNode(anchor) !== null,
   };
-}
-
-/** The end of the document, if the user has not clicked into it yet */
-function $getSelectionOrEnd() {
-  return $getSelection() ?? $getRoot().selectEnd();
 }
 
 function $setBlock(type: Exclude<BlockType, ListType>) {
@@ -223,7 +224,13 @@ function ToolbarButton({
   );
 }
 
-function LinkForm({ url, onClose }: { url: string | null; onClose: () => void }) {
+function LinkForm({
+  url,
+  onClose,
+}: {
+  url: string | null;
+  onClose: () => void;
+}) {
   const [editor] = useLexicalComposerContext();
   const [value, setValue] = useState(url ?? "");
 
@@ -302,6 +309,7 @@ export function Toolbar() {
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(
     () =>
@@ -447,6 +455,42 @@ export function Toolbar() {
         </div>
 
         <div className="toolbar-group">
+          <ToolbarButton
+            icon="image"
+            label="Image"
+            onClick={() => fileInput.current?.click()}
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            accept={IMAGE_TYPES.join(",")}
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              // Lets the same file be chosen again
+              event.target.value = "";
+              if (files.length > 0) {
+                editor.dispatchCommand(DRAG_DROP_PASTE, files);
+              }
+            }}
+          />
+          <ToolbarButton
+            icon="table"
+            label="Table"
+            // Lexical does not support tables inside of tables
+            disabled={state.inTable}
+            onClick={() =>
+              editor.update(() => {
+                $getSelectionOrEnd();
+                editor.dispatchCommand(INSERT_TABLE_COMMAND, {
+                  rows: "3",
+                  columns: "3",
+                  includeHeaders: { rows: true, columns: false },
+                });
+              })
+            }
+          />
           <ToolbarButton
             icon="rule"
             label="Horizontal line"
