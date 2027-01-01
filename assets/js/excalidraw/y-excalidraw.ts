@@ -127,19 +127,23 @@ export class ExcalidrawBinding {
               const deletedFileIds = this.#yAssets.yarray
                 .map((d) => d.key)
                 .filter((id) => !usedFileIds.has(id as FileId));
-              for (const id of deletedFileIds) {
-                this.#yAssets.delete(id);
+              if (deletedFileIds.length === 0) {
+                return;
               }
+              this.#yAssets.doc?.transact(() => {
+                for (const id of deletedFileIds) {
+                  this.#yAssets.delete(id);
+                }
+              }, this);
             };
 
             this.#yElements.doc?.transact(() => {
-              // check deletion
-              for (const yElem of this.#yElements.yarray) {
-                const deleted =
-                  elements.find((element) => element.id === yElem.key)
-                    ?.isDeleted ?? true;
-                if (deleted) {
-                  this.#yElements.delete(yElem.key);
+              // Deleted elements stay in the scene with isDeleted and are stored
+              // like that, as the other clients would keep an element that is gone
+              const sceneIds = new Set<string>(elements.map(({ id }) => id));
+              for (const id of [...this.#yElements.map.keys()]) {
+                if (!sceneIds.has(id)) {
+                  this.#yElements.delete(id);
                 }
               }
               for (const element of elements) {
@@ -180,11 +184,23 @@ export class ExcalidrawBinding {
         return;
       }
 
+      const localElements = this.#api.getSceneElementsIncludingDeleted();
+      const localElementsById = new Map<string, ExcalidrawElement>(
+        localElements.map((element) => [element.id, element]),
+      );
+      // Excalidraw caches the shapes by element object, so the objects of the
+      // elements that did not change are kept
       const remoteElements = this.#yElements.yarray
-        .map(({ val }) => ({ ...val }))
+        .map(({ val }) => {
+          const local = localElementsById.get(val.id);
+          return local?.version === val.version &&
+            local.versionNonce === val.versionNonce
+            ? local
+            : { ...val };
+        })
         .filter(isValidElement);
       const elements = reconcileElements(
-        this.#api.getSceneElements(),
+        localElements,
         // @ts-expect-error TODO:
         remoteElements,
         this.#api.getAppState(),
@@ -255,10 +271,15 @@ export class ExcalidrawBinding {
         updated: number[];
         removed: number[];
       }) => {
-        const states = awareness.getStates();
+        // The local user is not shown as a collaborator
+        const isRemote = (id: number) => id !== awareness.clientID;
+        const update = [...added, ...updated].filter(isRemote);
+        if (update.length === 0 && !removed.some(isRemote)) {
+          return;
+        }
 
+        const states = awareness.getStates();
         const collaborators = new Map(this.collaborators);
-        const update = [...added, ...updated];
         for (const id of update) {
           const state = states.get(id);
           if (!state) {
@@ -287,7 +308,6 @@ export class ExcalidrawBinding {
           // Remove tracking for deleted collaborators
           this.#lastPointerUpdateTime.delete(socketId);
         }
-        collaborators.delete(awareness.clientID.toString() as SocketId);
         this.#api.updateScene({ collaborators });
         this.collaborators = collaborators;
       };
@@ -299,7 +319,7 @@ export class ExcalidrawBinding {
       // Initialize collaborator state
       const collaborators: Collaborators = new Map();
       for (const [id, state] of awareness.getStates().entries()) {
-        if (state) {
+        if (state && id !== awareness.clientID) {
           const socketId = id.toString() as SocketId;
           const collaborator = toCollaborator(state);
           collaborators.set(socketId, collaborator);
