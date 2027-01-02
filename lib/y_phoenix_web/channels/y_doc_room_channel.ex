@@ -4,6 +4,12 @@ defmodule YPhoenixWeb.YDocRoomChannel do
   require Logger
 
   alias YPhoenixWeb.DocServer
+
+  # Shrinks the heap of a DocServer that holds a document nobody is editing.
+  # Keep it below 15 seconds: idle Yjs clients renew their awareness that often,
+  # so a longer time would never pass while someone has the document open.
+  @doc_server_hibernate_after 5_000
+
   @impl true
   def join("y_doc_room:" <> doc_name = topic, payload, socket) do
     if authorized?(payload) do
@@ -94,7 +100,8 @@ defmodule YPhoenixWeb.YDocRoomChannel do
 
       :undefined ->
         DocServer.start([topic: topic, doc_name: doc_name, persistence: YPhoenix.EctoPersistence],
-          name: {:via, :syn, {:doc_servers, doc_name}}
+          name: {:via, :syn, {:doc_servers, doc_name}},
+          hibernate_after: @doc_server_hibernate_after
         )
     end
     |> case do
